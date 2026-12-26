@@ -1,4 +1,4 @@
-name: Resize Watermark to 11pt
+name: Resize Watermark to 11pt Trebuchet MS
 
 on:
   workflow_dispatch:
@@ -13,6 +13,12 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Install Trebuchet MS font
+        run: |
+          echo "ttf-mscorefonts-installer msttcorefonts/accepted-mscorefonts-eula select true" | sudo debconf-set-selections
+          sudo apt-get update
+          sudo apt-get install -y ttf-mscorefonts-installer
+
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
@@ -21,12 +27,14 @@ jobs:
       - name: Install PyMuPDF
         run: pip install pymupdf
 
-      - name: Resize watermark text to 11pt
+      - name: Resize watermark text to 11pt Trebuchet MS
         run: |
           python -c "
           import os, fitz
 
           TARGET_SIZE = 11.0
+          FONT_PATH = '/usr/share/fonts/truetype/msttcorefonts/Trebuchet_MS.ttf'
+          font = fitz.Font(fontfile=FONT_PATH)
           fixed = 0
 
           for root, _, files in os.walk('.'):
@@ -40,7 +48,7 @@ jobs:
                   for page in doc:
                       pw = page.rect.width
                       ph = page.rect.height
-                      footer_top = ph - 45  # Only inspect bottom footer strip
+                      footer_top = ph - 45
 
                       blocks = page.get_text('dict')['blocks']
                       wm_spans = []
@@ -75,18 +83,16 @@ jobs:
                           r = fitz.Rect(page_span['bbox']) + (-1, -1, 1, 1)
                           page.draw_rect(r, color=None, fill=(1, 1, 1))
 
-                      # Redraw main watermark centered at 11pt
+                      # Redraw main watermark centered at 11pt in Trebuchet MS
                       if wm_spans:
                           baseline_y = wm_spans[0]['origin'][1]
                           full_text = 'Need more Past Papers? Visit cramscot.github.io - Best Past Paper Archive in Scotland'
-                          fontname = 'helv'
-                          text_w = fitz.get_text_length(full_text, fontname=fontname, fontsize=TARGET_SIZE)
+                          text_w = font.text_length(full_text, fontsize=TARGET_SIZE)
                           start_x = (pw - text_w) / 2.0
 
-                          # Keep clear of Page X on the right if present
                           if page_span:
                               page_txt = page_span['text'].strip()
-                              page_w = fitz.get_text_length(page_txt, fontname=fontname, fontsize=TARGET_SIZE)
+                              page_w = font.text_length(page_txt, fontsize=TARGET_SIZE)
                               right_edge = page_span['bbox'][2]
                               page_left_x = right_edge - page_w
                               if start_x + text_w > page_left_x - 12:
@@ -95,7 +101,8 @@ jobs:
                           page.insert_text(
                               (start_x, baseline_y),
                               full_text,
-                              fontname=fontname,
+                              fontname='trebuc',
+                              fontfile=FONT_PATH,
                               fontsize=TARGET_SIZE,
                               color=(0, 0, 0),
                           )
@@ -103,8 +110,8 @@ jobs:
                           # Re-add underline & clickable link over cramscot.github.io
                           prefix = 'Need more Past Papers? Visit '
                           domain = 'cramscot.github.io'
-                          prefix_w = fitz.get_text_length(prefix, fontname=fontname, fontsize=TARGET_SIZE)
-                          domain_w = fitz.get_text_length(domain, fontname=fontname, fontsize=TARGET_SIZE)
+                          prefix_w = font.text_length(prefix, fontsize=TARGET_SIZE)
+                          domain_w = font.text_length(domain, fontsize=TARGET_SIZE)
 
                           link_x0 = start_x + prefix_w
                           link_x1 = link_x0 + domain_w
@@ -120,18 +127,19 @@ jobs:
                               'uri': 'https://github.io',
                           })
 
-                      # Redraw Page X right-aligned to original right edge at 11pt
+                      # Redraw Page X right-aligned to original right edge at 11pt in Trebuchet MS
                       if page_span:
                           page_txt = page_span['text'].strip()
                           baseline_y = page_span['origin'][1]
                           right_edge = page_span['bbox'][2]
-                          page_w = fitz.get_text_length(page_txt, fontname='helv', fontsize=TARGET_SIZE)
+                          page_w = font.text_length(page_txt, fontsize=TARGET_SIZE)
                           new_x = right_edge - page_w
 
                           page.insert_text(
                               (new_x, baseline_y),
                               page_txt,
-                              fontname='helv',
+                              fontname='trebuc',
+                              fontfile=FONT_PATH,
                               fontsize=TARGET_SIZE,
                               color=(0, 0, 0),
                           )
@@ -147,7 +155,7 @@ jobs:
                   else:
                       doc.close()
 
-          print(f'Resized watermark in {fixed} PDFs')
+          print(f'Resized watermark to 11pt Trebuchet MS in {fixed} PDFs')
           "
 
       - name: Commit and push updated PDFs
@@ -155,5 +163,5 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@github.com"
           git add .
-          git diff --staged --quiet || git commit -m "Resize footer watermark to 11pt"
+          git diff --staged --quiet || git commit -m "Update footer watermark to 11pt Trebuchet MS"
           git push
