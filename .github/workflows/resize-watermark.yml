@@ -27,13 +27,14 @@ jobs:
       - name: Install PyMuPDF
         run: pip install pymupdf
 
-      - name: Resize watermark text to 11pt Trebuchet MS
+      - name: Center and resize watermark to 11pt Trebuchet MS
         run: |
           python -c "
           import os, fitz
 
           TARGET_SIZE = 11.0
           FONT_PATH = '/usr/share/fonts/truetype/msttcorefonts/Trebuchet_MS.ttf'
+          TARGET_URI = 'https://cramscot' + '.github.io'
           font = fitz.Font(fontfile=FONT_PATH)
           fixed = 0
 
@@ -70,23 +71,35 @@ jobs:
                       if not wm_spans and not page_span:
                           continue
 
+                      # Find the horizontal footer divider line if present
+                      border_y = None
+                      for d in page.get_drawings():
+                          r = d['rect']
+                          if footer_top <= r.y0 <= ph - 10 and r.width > pw * 0.5 and r.height < 3:
+                              border_y = r.y1
+                              break
+
                       # Remove old clickable links in footer
                       for link in list(page.get_links()):
                           if link['from'].y0 >= footer_top:
                               page.delete_link(link)
 
-                      # Cover old watermark text cleanly with white rectangles
-                      for s in wm_spans:
-                          r = fitz.Rect(s['bbox']) + (-1, -1, 1, 1)
-                          page.draw_rect(r, color=None, fill=(1, 1, 1))
-                      if page_span:
-                          r = fitz.Rect(page_span['bbox']) + (-1, -1, 1, 1)
-                          page.draw_rect(r, color=None, fill=(1, 1, 1))
+                      # Wipe old footer text cleanly without touching the horizontal border line
+                      if border_y is not None:
+                          wipe_rect = fitz.Rect(8, border_y + 1.0, pw - 8, ph - 1)
+                          page.draw_rect(wipe_rect, color=None, fill=(1, 1, 1))
+                          baseline_y = ((border_y + ph) / 2.0) + 3.5
+                      else:
+                          for s in wm_spans:
+                              page.draw_rect(fitz.Rect(s['bbox']) + (-1, -1, 1, 1), color=None, fill=(1, 1, 1))
+                          if page_span:
+                              page.draw_rect(fitz.Rect(page_span['bbox']) + (-1, -1, 1, 1), color=None, fill=(1, 1, 1))
+                          ref_y = wm_spans[0]['origin'][1] if wm_spans else page_span['origin'][1]
+                          baseline_y = ref_y + 3.5
 
-                      # Redraw main watermark centered at 11pt in Trebuchet MS
+                      # Redraw main watermark centered horizontally & vertically at 11pt Trebuchet MS
                       if wm_spans:
-                          baseline_y = wm_spans[0]['origin'][1]
-                          full_text = 'Need more Past Papers? Visit cramscot.github.io - Best Past Paper Archive in Scotland'
+                          full_text = 'Need more Past Papers? Visit cramscot' + '.github.io - Best Past Paper Archive in Scotland'
                           text_w = font.text_length(full_text, fontsize=TARGET_SIZE)
                           start_x = (pw - text_w) / 2.0
 
@@ -109,7 +122,7 @@ jobs:
 
                           # Re-add underline & clickable link over cramscot.github.io
                           prefix = 'Need more Past Papers? Visit '
-                          domain = 'cramscot.github.io'
+                          domain = 'cramscot' + '.github.io'
                           prefix_w = font.text_length(prefix, fontsize=TARGET_SIZE)
                           domain_w = font.text_length(domain, fontsize=TARGET_SIZE)
 
@@ -124,13 +137,12 @@ jobs:
                           page.insert_link({
                               'kind': fitz.LINK_URI,
                               'from': fitz.Rect(link_x0, baseline_y - TARGET_SIZE, link_x1, baseline_y + 3),
-                              'uri': 'https://github.io',
+                              'uri': TARGET_URI,
                           })
 
-                      # Redraw Page X right-aligned to original right edge at 11pt in Trebuchet MS
+                      # Redraw Page X right-aligned to original right edge & vertically centered
                       if page_span:
                           page_txt = page_span['text'].strip()
-                          baseline_y = page_span['origin'][1]
                           right_edge = page_span['bbox'][2]
                           page_w = font.text_length(page_txt, fontsize=TARGET_SIZE)
                           new_x = right_edge - page_w
@@ -155,7 +167,7 @@ jobs:
                   else:
                       doc.close()
 
-          print(f'Resized watermark to 11pt Trebuchet MS in {fixed} PDFs')
+          print(f'Updated watermark in {fixed} PDFs')
           "
 
       - name: Commit and push updated PDFs
@@ -163,5 +175,5 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@github.com"
           git add .
-          git diff --staged --quiet || git commit -m "Update footer watermark to 11pt Trebuchet MS"
+          git diff --staged --quiet || git commit -m "Center 11pt Trebuchet MS footer watermark and fix link"
           git push
